@@ -1,13 +1,15 @@
 # API de Chamados de Suporte
 
 **Aluno:** JOSE IVAN SIMAO DA SILVA  
-**Atividade:** 01 – Primeira API com Flask
+**Atividade:** 02 – Cadastro e Consulta de Chamados
 
 ## Sobre o projeto
 
-Este projeto foi desenvolvido como parte da atividade individual de introdução ao Flask. O objetivo é criar a estrutura inicial de uma API para chamados de suporte, utilizando Python e a ferramenta uv para gerenciar as dependências.
+Este projeto foi desenvolvido como parte das atividades individuais de introdução ao desenvolvimento de APIs utilizando Flask.
 
-Nesta primeira etapa, foi criada uma rota inicial para verificar se a API está funcionando corretamente.
+A aplicação permite cadastrar chamados de suporte, listar todos os chamados registrados e consultar um chamado específico pelo seu identificador.
+
+Os dados são armazenados em memória utilizando estruturas Python, sem necessidade de banco de dados nesta etapa.
 
 ## Tecnologias utilizadas
 
@@ -19,8 +21,6 @@ Nesta primeira etapa, foi criada uma rota inicial para verificar se a API está 
 - GitHub Codespaces
 
 ## Estrutura do projeto
-
-O projeto está organizado da seguinte forma:
 
 ```text
 chamados-ads/
@@ -38,7 +38,7 @@ chamados-ads/
 
 ## Instalação das dependências
 
-Com o projeto aberto no terminal, execute o comando:
+Com o projeto aberto no terminal, execute:
 
 ```bash
 uv sync --locked
@@ -48,7 +48,7 @@ Esse comando instala as dependências necessárias para executar a aplicação, 
 
 ## Como executar a aplicação
 
-Para iniciar o servidor Flask no GitHub Codespaces, utilize:
+Para iniciar o servidor Flask, utilize:
 
 ```bash
 uv run flask --app app run --host=0.0.0.0 --port=5000
@@ -56,20 +56,16 @@ uv run flask --app app run --host=0.0.0.0 --port=5000
 
 Após iniciar o servidor, a aplicação estará disponível na porta 5000.
 
-## Rota inicial
+## Endpoints da API
 
-A API possui uma rota inicial com as seguintes características:
+### 1. Rota inicial
 
 - **Método:** GET
-- **Caminho:** /
+- **Caminho:** `/`
 - **Resposta HTTP:** 200 OK
 - **Formato:** JSON
 
-Para acessar, utilize:
-
-http://localhost:5000/
-
-A resposta esperada é:
+Resposta:
 
 ```json
 {
@@ -77,18 +73,127 @@ A resposta esperada é:
 }
 ```
 
-## Teste da API
+### 2. Cadastrar chamado
 
-Para verificar o funcionamento pelo terminal, utilize:
+- **Método:** POST
+- **Caminho:** `/chamados`
+- **Resposta HTTP:** 201 Created
+- **Formato:** JSON
 
-```bash
-curl -i http://localhost:5000/
+Exemplo de requisição:
+
+```json
+{
+  "titulo": "Impressora sem conexão",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana",
+  "prioridade": "media"
+}
 ```
 
-A resposta deve apresentar o status HTTP 200, o cabeçalho `Content-Type: application/json` e a mensagem definida na rota inicial.
+Comando para testar:
+
+```bash
+curl -i -X POST http://localhost:5000/chamados \
+-H "Content-Type: application/json" \
+-d '{"titulo":"Impressora sem conexão","descricao":"A impressora do laboratório não aparece na rede.","solicitante":"Ana","prioridade":"media"}'
+```
+
+A aplicação gera automaticamente um identificador inteiro, define o status inicial como `aberto` e armazena o chamado.
+
+Exemplo de resposta:
+
+```json
+{
+  "id": 1,
+  "titulo": "Impressora sem conexão",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana",
+  "prioridade": "media",
+  "status": "aberto"
+}
+```
+
+### 3. Listar chamados
+
+- **Método:** GET
+- **Caminho:** `/chamados`
+- **Resposta HTTP:** 200 OK
+- **Formato:** Array JSON
+
+Comando para testar:
+
+```bash
+curl -i http://localhost:5000/chamados
+```
+
+A resposta apresenta todos os chamados cadastrados.
+
+Caso não existam chamados, a API retorna:
+
+```json
+[]
+```
+
+### 4. Consultar chamado por identificador
+
+- **Método:** GET
+- **Caminho:** `/chamados/{id}`
+- **Resposta HTTP:** 200 OK quando encontrado.
+- **Resposta HTTP:** 404 Not Found quando não encontrado.
+
+Exemplo de consulta:
+
+```bash
+curl -i http://localhost:5000/chamados/1
+```
+
+Quando o chamado existe, a API retorna os dados correspondentes ao identificador informado.
+
+Quando o chamado não existe, retorna:
+
+```json
+{
+  "mensagem": "Chamado não encontrado"
+}
+```
+
+## Armazenamento dos dados
+
+Os chamados são armazenados em memória utilizando um dicionário Python.
+
+Cada chamado recebe um identificador inteiro único durante a execução da aplicação.
+
+Os dados permanecem disponíveis enquanto o servidor estiver em execução e podem desaparecer quando a aplicação for reiniciada.
+
+Não é utilizado banco de dados nesta atividade.
+
+## Testes realizados
+
+Foram realizados testes utilizando o comando `curl` no terminal do GitHub Codespaces.
+
+| Funcionalidade | Método | Resultado |
+|---|---|---|
+| Rota inicial | GET / | HTTP 200 |
+| Cadastro de chamado | POST /chamados | HTTP 201 |
+| Listagem de chamados | GET /chamados | HTTP 200 |
+| Consulta por ID existente | GET /chamados/1 | HTTP 200 |
+| Consulta por ID inexistente | GET /chamados/999 | HTTP 404 |
+
+Todos os testes apresentaram os resultados esperados.
+
+## Controle de versão
+
+O projeto é versionado utilizando Git e hospedado no GitHub.
+
+A entrega da primeira atividade está identificada pela tag `semana-01`.
+
+A segunda atividade será identificada pela tag `semana-02`.
 
 ## Conclusão
 
-Com esta atividade, foi possível colocar em prática os primeiros passos para desenvolver uma API utilizando Flask, configurar o ambiente com uv e testar uma requisição HTTP.
+Com esta atividade, foram implementadas funcionalidades de cadastro, listagem e consulta de chamados utilizando Flask.
 
-Esta é a estrutura inicial do projeto de chamados de suporte, que poderá receber novas funcionalidades nas próximas etapas.
+Também foram praticados conceitos de rotas HTTP, requisições JSON, códigos de resposta HTTP, armazenamento em memória e controle de versão com Git e GitHub.
+
+A aplicação representa a evolução da API inicial desenvolvida na Atividade 1, mantendo sua estrutura e adicionando novas funcionalidades.
