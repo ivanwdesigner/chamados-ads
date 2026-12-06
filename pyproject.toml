@@ -1,13 +1,14 @@
 [project]
 name = "chamados-ads"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "API de chamados de suporte desenvolvida com Flask"
 readme = "README.md"
 authors = [
     { name = "Ivan Simão", email = "ivansimao.dsgn@gmail.com" }
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "flasgger>=0.9.7.1",
     "flask>=3.1.3",
 ]
 

@@ -1,86 +1,74 @@
 # API de Chamados de Suporte
 
 **Aluno:** JOSE IVAN SIMAO DA SILVA  
-**Atividade:** 02 – Cadastro e Consulta de Chamados
+**Atividade:** 03 – CRUD Completo, Documentação e Testes da API
 
 ## Sobre o projeto
 
-Este projeto foi desenvolvido como parte das atividades individuais de introdução ao desenvolvimento de APIs utilizando Flask.
+API de chamados de suporte desenvolvida com Flask. Nesta etapa, o projeto mantém os dados em memória e oferece cadastro, listagem, consulta, atualização e exclusão de chamados. A documentação das rotas é disponibilizada com Flasgger, seguindo Swagger 2.0.
 
-A aplicação permite cadastrar chamados de suporte, listar todos os chamados registrados e consultar um chamado específico pelo seu identificador.
+## Tecnologias
 
-Os dados são armazenados em memória utilizando estruturas Python, sem necessidade de banco de dados nesta etapa.
-
-## Tecnologias utilizadas
-
-- Python
+- Python 3.14 ou superior (conforme configuração original do projeto)
 - Flask
+- Flasgger
 - uv
-- Git
-- GitHub
-- GitHub Codespaces
+- Git e GitHub
 
-## Estrutura do projeto
+## Estrutura
 
 ```text
 chamados-ads/
-├── src/
-│   └── chamados_ads/
-│       └── __init__.py
-├── .gitignore
-├── .python-version
+├── src/chamados_ads/__init__.py
 ├── app.py
-├── LICENSE
 ├── pyproject.toml
+├── uv.lock
 ├── README.md
-└── uv.lock
+└── TESTES.md
 ```
 
-## Instalação das dependências
+## Instalação
 
-Com o projeto aberto no terminal, execute:
+Com Python compatível e uv instalados, abra o terminal na pasta do projeto e execute:
 
 ```bash
-uv sync --locked
+uv lock
+uv sync
 ```
 
-Esse comando instala as dependências necessárias para executar a aplicação, utilizando as versões definidas no arquivo `uv.lock`.
+O comando `uv lock` atualiza o arquivo de dependências para incluir o Flasgger. Depois, `uv sync` instala as dependências.
 
-## Como executar a aplicação
-
-Para iniciar o servidor Flask, utilize:
+## Execução
 
 ```bash
 uv run flask --app app run --host=0.0.0.0 --port=5000
 ```
 
-Após iniciar o servidor, a aplicação estará disponível na porta 5000.
+Ou, alternativamente:
 
-## Endpoints da API
-
-### 1. Rota inicial
-
-- **Método:** GET
-- **Caminho:** `/`
-- **Resposta HTTP:** 200 OK
-- **Formato:** JSON
-
-Resposta:
-
-```json
-{
-  "mensagem": "API de chamados em funcionamento"
-}
+```bash
+uv run python app.py
 ```
 
-### 2. Cadastrar chamado
+A API ficará disponível em `http://localhost:5000`.
 
-- **Método:** POST
-- **Caminho:** `/chamados`
-- **Resposta HTTP:** 201 Created
-- **Formato:** JSON
+## Documentação Swagger
 
-Exemplo de requisição:
+- Interface Swagger UI: `http://localhost:5000/apidocs/`
+- Especificação Swagger JSON: `http://localhost:5000/apispec_1.json`
+
+## Endpoints
+
+| Método | Rota | Finalidade | Respostas principais |
+|---|---|---|---|
+| GET | `/` | Verificar se a API está funcionando | 200 |
+| POST | `/chamados` | Cadastrar chamado; o status inicial é `aberto` | 201; 400 para JSON/campos ausentes |
+| GET | `/chamados` | Listar todos os chamados; retorna `[]` quando vazio | 200 |
+| GET | `/chamados/{id}` | Consultar chamado pelo ID | 200; 404 |
+| PUT | `/chamados/{id}` | Atualizar título, descrição, solicitante, status e prioridade | 200; 400; 404 |
+| DELETE | `/chamados/{id}` | Excluir chamado; resposta 204 sem corpo | 204; 404 |
+
+### Exemplo de cadastro – POST `/chamados`
 
 ```json
 {
@@ -91,109 +79,41 @@ Exemplo de requisição:
 }
 ```
 
-Comando para testar:
+O ID é gerado pela API e o status inicial é definido como `aberto`.
 
-```bash
-curl -i -X POST http://localhost:5000/chamados \
--H "Content-Type: application/json" \
--d '{"titulo":"Impressora sem conexão","descricao":"A impressora do laboratório não aparece na rede.","solicitante":"Ana","prioridade":"media"}'
-```
-
-A aplicação gera automaticamente um identificador inteiro, define o status inicial como `aberto` e armazena o chamado.
-
-Exemplo de resposta:
+### Exemplo de atualização – PUT `/chamados/1`
 
 ```json
 {
-  "id": 1,
-  "titulo": "Impressora sem conexão",
-  "descricao": "A impressora do laboratório não aparece na rede.",
+  "titulo": "Impressora do laboratório",
+  "descricao": "Equipamento voltou a apresentar falha de conexão.",
   "solicitante": "Ana",
-  "prioridade": "media",
-  "status": "aberto"
+  "status": "em_atendimento",
+  "prioridade": "alta"
 }
 ```
 
-### 3. Listar chamados
+O PUT exige os cinco campos editáveis. O ID não pode ser alterado e somente o chamado indicado é atualizado.
 
-- **Método:** GET
-- **Caminho:** `/chamados`
-- **Resposta HTTP:** 200 OK
-- **Formato:** Array JSON
+## Armazenamento
 
-Comando para testar:
+Os registros ficam em um dicionário Python durante a execução. Não há banco de dados nesta atividade; ao reiniciar o servidor, os dados em memória são perdidos.
 
-```bash
-curl -i http://localhost:5000/chamados
-```
+## Testes manuais
 
-A resposta apresenta todos os chamados cadastrados.
+Execute os dez cenários descritos em `TESTES.md` pela Swagger UI, começando com o servidor recém-iniciado. Registre os IDs realmente retornados pelo POST e os resultados observados. Não considere os resultados como concluídos antes de executar os cenários.
 
-Caso não existam chamados, a API retorna:
+## Controle de versão e entrega
 
-```json
-[]
-```
-
-### 4. Consultar chamado por identificador
-
-- **Método:** GET
-- **Caminho:** `/chamados/{id}`
-- **Resposta HTTP:** 200 OK quando encontrado.
-- **Resposta HTTP:** 404 Not Found quando não encontrado.
-
-Exemplo de consulta:
+Depois de concluir os testes e atualizar o `uv.lock`, faça o commit e publique a tag solicitada:
 
 ```bash
-curl -i http://localhost:5000/chamados/1
+git add app.py pyproject.toml uv.lock README.md TESTES.md
+git commit -m "feat: completa CRUD e documenta API com Swagger"
+git tag -a semana-03 -m "Entrega da atividade 3"
+git push origin semana-03
 ```
 
-Quando o chamado existe, a API retorna os dados correspondentes ao identificador informado.
+A URL da entrega será:
 
-Quando o chamado não existe, retorna:
-
-```json
-{
-  "mensagem": "Chamado não encontrado"
-}
-```
-
-## Armazenamento dos dados
-
-Os chamados são armazenados em memória utilizando um dicionário Python.
-
-Cada chamado recebe um identificador inteiro único durante a execução da aplicação.
-
-Os dados permanecem disponíveis enquanto o servidor estiver em execução e podem desaparecer quando a aplicação for reiniciada.
-
-Não é utilizado banco de dados nesta atividade.
-
-## Testes realizados
-
-Foram realizados testes utilizando o comando `curl` no terminal do GitHub Codespaces.
-
-| Funcionalidade | Método | Resultado |
-|---|---|---|
-| Rota inicial | GET / | HTTP 200 |
-| Cadastro de chamado | POST /chamados | HTTP 201 |
-| Listagem de chamados | GET /chamados | HTTP 200 |
-| Consulta por ID existente | GET /chamados/1 | HTTP 200 |
-| Consulta por ID inexistente | GET /chamados/999 | HTTP 404 |
-
-Todos os testes apresentaram os resultados esperados.
-
-## Controle de versão
-
-O projeto é versionado utilizando Git e hospedado no GitHub.
-
-A entrega da primeira atividade está identificada pela tag `semana-01`.
-
-A segunda atividade será identificada pela tag `semana-02`.
-
-## Conclusão
-
-Com esta atividade, foram implementadas funcionalidades de cadastro, listagem e consulta de chamados utilizando Flask.
-
-Também foram praticados conceitos de rotas HTTP, requisições JSON, códigos de resposta HTTP, armazenamento em memória e controle de versão com Git e GitHub.
-
-A aplicação representa a evolução da API inicial desenvolvida na Atividade 1, mantendo sua estrutura e adicionando novas funcionalidades.
+`https://github.com/SEU_USUARIO/SEU_REPOSITORIO/tree/semana-03`
