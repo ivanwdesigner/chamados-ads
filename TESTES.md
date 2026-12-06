@@ -3,7 +3,7 @@
 
 **Projeto:** API de Chamados de Suporte
 **Interface utilizada:** Swagger UI (`/apidocs/`)
-**Data da execução:** 05/12/2026
+**Data da execução:** 06/12/2026
 **Observação:** Testes realizados manualmente pela Swagger UI, com servidor recém-iniciado.
 
 | Passo | Operação executada | Resultado esperado | Status/resultado observado | Situação |

@@ -116,4 +116,4 @@ git push origin semana-03
 
 A URL da entrega será:
 
-`https://github.com/SEU_USUARIO/SEU_REPOSITORIO/tree/semana-03`
+`https://github.com/ivanwdesigner/chamados-ads/tree/semana-03`
