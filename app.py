@@ -1,46 +1,159 @@
 
-from flask import Flask, jsonify, request
+import sqlite3
+from pathlib import Path
+
+from flask import Flask, jsonify, request, g
 from flasgger import Swagger
+
 
 app = Flask(__name__)
 
-# Configuração da interface Swagger.
+
+# ==================================================
+# CONFIGURAÇÃO DO BANCO DE DADOS SQLITE
+# ==================================================
+
+app.config["DATABASE"] = str(
+    Path(app.instance_path) / "chamados.sqlite"
+)
+
+Path(app.instance_path).mkdir(
+    parents=True, exist_ok=True
+)
+
+
+def get_db():
+    """Abre uma conexão com o banco de dados."""
+    if "db" not in g:
+        g.db = sqlite3.connect(app.config["DATABASE"])
+        g.db.row_factory = sqlite3.Row
+
+    return g.db
+
+
+@app.teardown_appcontext
+def fechar_db(exception=None):
+    """Fecha a conexão ao finalizar o contexto."""
+    db = g.pop("db", None)
+
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    """Inicializa o banco sem excluir registros existentes."""
+    db = get_db()
+
+    with app.open_resource("schema.sql") as arquivo:
+        db.executescript(arquivo.read().decode("utf-8"))
+
+    db.commit()
+
+
+@app.cli.command("init-db")
+def init_db_command():
+    """Comando para inicializar o banco de dados."""
+    init_db()
+    print("Banco de dados inicializado com sucesso.")
+
+
+# ==================================================
+# CONFIGURAÇÃO DA DOCUMENTAÇÃO SWAGGER
+# ==================================================
+
 app.config["SWAGGER"] = {
-    "uiversion": 3
+    "title": "API de Chamados de Suporte",
+    "uiversion": 3,
 }
 
-# Template explícito para garantir Swagger 2.0.
 swagger_template = {
     "swagger": "2.0",
     "info": {
         "title": "API de Chamados de Suporte",
-        "description": "Documentação da API de gerenciamento de chamados.",
-        "version": "1.0.0"
+        "description": "API REST com persistência em SQLite.",
+        "version": "4.0.0",
     },
-    "basePath": "/",
-    "schemes": ["http", "https"],
-    "consumes": ["application/json"],
-    "produces": ["application/json"]
+    "definitions": {
+        "Chamado": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer",
+                    "example": 10,
+                },
+                "titulo": {
+                    "type": "string",
+                    "example": "Impressora sem conexão",
+                },
+                "descricao": {
+                    "type": "string",
+                    "example": "A impressora não aparece na rede.",
+                },
+                "solicitante": {
+                    "type": "string",
+                    "example": "Ana",
+                },
+                "prioridade": {
+                    "type": "string",
+                    "example": "media",
+                },
+                "status": {
+                    "type": "string",
+                    "example": "aberto",
+                },
+            },
+        },
+        "Erro": {
+            "type": "object",
+            "properties": {
+                "mensagem": {
+                    "type": "string",
+                },
+            },
+        },
+    },
 }
 
-# Inicializa o Flasgger utilizando o template Swagger 2.0.
 Swagger(app, template=swagger_template)
 
-# Armazenamento em memória.
-# Os dados são perdidos quando o servidor é reiniciado.
-chamados = {}
-proximo_id = 1
 
+# ==================================================
+# FUNÇÕES AUXILIARES
+# ==================================================
+
+def buscar_chamado(id):
+    """Consulta um chamado pelo ID no SQLite."""
+    db = get_db()
+
+    return db.execute(
+        "SELECT * FROM chamados WHERE id = ?",
+        (id,),
+    ).fetchone()
+
+
+def validar_campos(dados, campos):
+    """Verifica os campos obrigatórios do JSON."""
+    if not isinstance(dados, dict):
+        return False
+
+    return all(
+        campo in dados
+        and isinstance(dados[campo], str)
+        and dados[campo].strip()
+        for campo in campos
+    )
+
+
+# ==================================================
+# ROTA INICIAL
+# ==================================================
 
 @app.route("/", methods=["GET"])
 def inicio():
-    """
-    Rota inicial da API.
+    """Rota inicial da API.
     ---
     tags:
       - Geral
-    summary: Verifica o funcionamento da API.
-    description: Retorna uma mensagem informando que a API está funcionando.
     responses:
       200:
         description: API em funcionamento.
@@ -56,15 +169,16 @@ def inicio():
     }), 200
 
 
+# ==================================================
+# POST - CADASTRAR CHAMADO
+# ==================================================
+
 @app.route("/chamados", methods=["POST"])
 def cadastrar_chamado():
-    """
-    Cadastra um novo chamado.
+    """Cadastra um novo chamado no SQLite.
     ---
     tags:
       - Chamados
-    summary: Cadastra um chamado.
-    description: Cria um novo chamado, atribuindo automaticamente um ID e o status inicial aberto.
     consumes:
       - application/json
     produces:
@@ -73,7 +187,7 @@ def cadastrar_chamado():
       - in: body
         name: chamado
         required: true
-        description: Dados necessários para cadastrar o chamado.
+        description: Dados necessários para cadastrar um chamado.
         schema:
           type: object
           required:
@@ -98,49 +212,22 @@ def cadastrar_chamado():
       201:
         description: Chamado cadastrado com sucesso.
         schema:
-          type: object
-          properties:
-            id:
-              type: integer
-              example: 1
-            titulo:
-              type: string
-              example: Impressora sem conexão
-            descricao:
-              type: string
-              example: A impressora do laboratório não aparece na rede.
-            solicitante:
-              type: string
-              example: Ana
-            prioridade:
-              type: string
-              example: media
-            status:
-              type: string
-              example: aberto
+          $ref: '#/definitions/Chamado'
       400:
-        description: Corpo JSON ausente ou com campos obrigatórios faltando.
+        description: Corpo JSON ausente ou inválido.
         schema:
-          type: object
-          properties:
-            mensagem:
-              type: string
-              example: Informe um JSON com titulo, descricao, solicitante e prioridade.
+          $ref: '#/definitions/Erro'
     """
-    global proximo_id
-
     dados = request.get_json(silent=True)
 
     campos = (
         "titulo",
         "descricao",
         "solicitante",
-        "prioridade"
+        "prioridade",
     )
 
-    if not isinstance(dados, dict) or any(
-        campo not in dados for campo in campos
-    ):
+    if not validar_campos(dados, campos):
         return jsonify({
             "mensagem": (
                 "Informe um JSON com titulo, descricao, "
@@ -148,71 +235,80 @@ def cadastrar_chamado():
             )
         }), 400
 
-    chamado = {
-        "id": proximo_id,
-        "titulo": dados["titulo"],
-        "descricao": dados["descricao"],
-        "solicitante": dados["solicitante"],
-        "prioridade": dados["prioridade"],
-        "status": "aberto"
-    }
+    db = get_db()
 
-    chamados[proximo_id] = chamado
-    proximo_id += 1
+    cursor = db.execute(
+        """
+        INSERT INTO chamados (
+            titulo,
+            descricao,
+            solicitante,
+            prioridade,
+            status
+        )
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (
+            dados["titulo"],
+            dados["descricao"],
+            dados["solicitante"],
+            dados["prioridade"],
+            "aberto",
+        ),
+    )
 
-    return jsonify(chamado), 201
+    id_criado = cursor.lastrowid
 
+    chamado = buscar_chamado(id_criado)
+
+    db.commit()
+
+    return jsonify(dict(chamado)), 201
+
+
+# ==================================================
+# GET - LISTAR TODOS OS CHAMADOS
+# ==================================================
 
 @app.route("/chamados", methods=["GET"])
 def listar_chamados():
-    """
-    Lista todos os chamados cadastrados.
+    """Lista todos os chamados cadastrados no SQLite.
     ---
     tags:
       - Chamados
-    summary: Lista os chamados.
-    description: Retorna todos os chamados cadastrados. Se não houver registros, retorna um array vazio.
     produces:
       - application/json
     responses:
       200:
-        description: Lista de chamados retornada com sucesso.
+        description: Lista de chamados ou array vazio.
         schema:
           type: array
           items:
-            type: object
-            properties:
-              id:
-                type: integer
-                example: 1
-              titulo:
-                type: string
-                example: Impressora sem conexão
-              descricao:
-                type: string
-                example: A impressora do laboratório não aparece na rede.
-              solicitante:
-                type: string
-                example: Ana
-              prioridade:
-                type: string
-                example: media
-              status:
-                type: string
-                example: aberto
+            $ref: '#/definitions/Chamado'
     """
-    return jsonify(list(chamados.values())), 200
+    db = get_db()
 
+    registros = db.execute(
+        "SELECT * FROM chamados ORDER BY id"
+    ).fetchall()
+
+    chamados = [
+        dict(registro) for registro in registros
+    ]
+
+    return jsonify(chamados), 200
+
+
+# ==================================================
+# GET - CONSULTAR CHAMADO POR ID
+# ==================================================
 
 @app.route("/chamados/<int:id>", methods=["GET"])
 def consultar_chamado(id):
-    """
-    Consulta um chamado pelo identificador.
+    """Consulta um chamado pelo identificador.
     ---
     tags:
       - Chamados
-    summary: Consulta um chamado.
-    description: Retorna os dados de um chamado específico utilizando seu ID.
     produces:
       - application/json
     parameters:
@@ -225,54 +321,32 @@ def consultar_chamado(id):
       200:
         description: Chamado encontrado.
         schema:
-          type: object
-          properties:
-            id:
-              type: integer
-              example: 1
-            titulo:
-              type: string
-              example: Impressora sem conexão
-            descricao:
-              type: string
-              example: A impressora do laboratório não aparece na rede.
-            solicitante:
-              type: string
-              example: Ana
-            prioridade:
-              type: string
-              example: media
-            status:
-              type: string
-              example: aberto
+          $ref: '#/definitions/Chamado'
       404:
         description: Chamado não encontrado.
         schema:
-          type: object
-          properties:
-            mensagem:
-              type: string
-              example: Chamado não encontrado
+          $ref: '#/definitions/Erro'
     """
-    chamado = chamados.get(id)
+    chamado = buscar_chamado(id)
 
     if chamado is None:
         return jsonify({
             "mensagem": "Chamado não encontrado"
         }), 404
 
-    return jsonify(chamado), 200
+    return jsonify(dict(chamado)), 200
 
+
+# ==================================================
+# PUT - ATUALIZAR CHAMADO
+# ==================================================
 
 @app.route("/chamados/<int:id>", methods=["PUT"])
 def atualizar_chamado(id):
-    """
-    Atualiza um chamado existente.
+    """Atualiza os campos de um chamado existente.
     ---
     tags:
       - Chamados
-    summary: Atualiza um chamado.
-    description: Atualiza os campos editáveis do chamado indicado, preservando seu ID e os demais registros.
     consumes:
       - application/json
     produces:
@@ -282,77 +356,50 @@ def atualizar_chamado(id):
         in: path
         type: integer
         required: true
-        description: Identificador do chamado que será atualizado.
+        description: Identificador do chamado.
       - in: body
         name: chamado
         required: true
-        description: Dados atualizados do chamado.
+        description: Novos valores dos campos editáveis.
         schema:
           type: object
           required:
             - titulo
             - descricao
             - solicitante
-            - status
             - prioridade
+            - status
           properties:
             titulo:
               type: string
               example: Impressora do laboratório
             descricao:
               type: string
-              example: Equipamento voltou a apresentar falha de conexão.
+              example: Equipamento voltou a apresentar falha.
             solicitante:
               type: string
               example: Ana
-            status:
-              type: string
-              example: em_atendimento
             prioridade:
               type: string
               example: alta
+            status:
+              type: string
+              example: em_atendimento
     responses:
       200:
-        description: Chamado atualizado com sucesso. O identificador original é preservado.
+        description: Chamado atualizado com ID preservado.
         schema:
-          type: object
-          properties:
-            id:
-              type: integer
-              example: 1
-            titulo:
-              type: string
-              example: Impressora do laboratório
-            descricao:
-              type: string
-              example: Equipamento voltou a apresentar falha de conexão.
-            solicitante:
-              type: string
-              example: Ana
-            status:
-              type: string
-              example: em_atendimento
-            prioridade:
-              type: string
-              example: alta
+          $ref: '#/definitions/Chamado'
       400:
-        description: Corpo JSON ausente ou com campos obrigatórios faltando.
+        description: Corpo JSON ausente ou inválido.
         schema:
-          type: object
-          properties:
-            mensagem:
-              type: string
-              example: Informe titulo, descricao, solicitante, status e prioridade.
+          $ref: '#/definitions/Erro'
       404:
         description: Chamado não encontrado.
         schema:
-          type: object
-          properties:
-            mensagem:
-              type: string
-              example: Chamado não encontrado
+          $ref: '#/definitions/Erro'
     """
-    chamado = chamados.get(id)
+    chamado = buscar_chamado(id)
 
     if chamado is None:
         return jsonify({
@@ -365,13 +412,11 @@ def atualizar_chamado(id):
         "titulo",
         "descricao",
         "solicitante",
+        "prioridade",
         "status",
-        "prioridade"
     )
 
-    if not isinstance(dados, dict) or any(
-        campo not in dados for campo in campos
-    ):
+    if not validar_campos(dados, campos):
         return jsonify({
             "mensagem": (
                 "Informe titulo, descricao, solicitante, "
@@ -379,54 +424,92 @@ def atualizar_chamado(id):
             )
         }), 400
 
-    # Atualiza somente os campos editáveis.
-    # O ID original permanece preservado.
-    for campo in campos:
-        chamado[campo] = dados[campo]
+    db = get_db()
 
-    return jsonify(chamado), 200
+    cursor = db.execute(
+        """
+        UPDATE chamados
+        SET titulo = ?,
+            descricao = ?,
+            solicitante = ?,
+            prioridade = ?,
+            status = ?
+        WHERE id = ?
+        """,
+        (
+            dados["titulo"],
+            dados["descricao"],
+            dados["solicitante"],
+            dados["prioridade"],
+            dados["status"],
+            id,
+        ),
+    )
 
+    if cursor.rowcount == 0:
+        db.rollback()
+
+        return jsonify({
+            "mensagem": "Chamado não encontrado"
+        }), 404
+
+    chamado_atualizado = buscar_chamado(id)
+
+    db.commit()
+
+    return jsonify(dict(chamado_atualizado)), 200
+
+
+# ==================================================
+# DELETE - EXCLUIR CHAMADO
+# ==================================================
 
 @app.route("/chamados/<int:id>", methods=["DELETE"])
 def excluir_chamado(id):
-    """
-    Exclui um chamado pelo identificador.
+    """Remove um chamado do banco de dados pelo ID.
     ---
     tags:
       - Chamados
-    summary: Exclui um chamado.
-    description: Remove o chamado indicado da memória. Em caso de sucesso, retorna HTTP 204 sem corpo.
     parameters:
       - name: id
         in: path
         type: integer
         required: true
-        description: Identificador do chamado que será removido.
+        description: Identificador do chamado.
     responses:
       204:
-        description: Chamado removido com sucesso. Resposta sem corpo.
+        description: Chamado removido com sucesso. Sem corpo.
       404:
         description: Chamado não encontrado.
         schema:
-          type: object
-          properties:
-            mensagem:
-              type: string
-              example: Chamado não encontrado
+          $ref: '#/definitions/Erro'
     """
-    if id not in chamados:
+    db = get_db()
+
+    cursor = db.execute(
+        "DELETE FROM chamados WHERE id = ?",
+        (id,),
+    )
+
+    if cursor.rowcount == 0:
+        db.rollback()
+
         return jsonify({
             "mensagem": "Chamado não encontrado"
         }), 404
 
-    del chamados[id]
+    db.commit()
 
     return "", 204
 
+
+# ==================================================
+# EXECUÇÃO DA API
+# ==================================================
 
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=5000,
-        debug=True
+        debug=True,
     )
